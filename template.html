@@ -46,6 +46,8 @@
   .archive { display: flex; flex-direction: column; gap: .55rem; }
   .archive a { color: var(--faint); text-decoration: none; font-size: .68rem; font-weight: 600; letter-spacing: .16em; text-transform: uppercase; }
   .archive a:hover { color: var(--ink); }
+  .archive a.back { font-size: 1.1rem; letter-spacing: 0; opacity: .45; transition: opacity .2s; }
+  .archive a.back:hover { opacity: 1; }
   .clients { display: flex; flex-direction: column; gap: .5rem; margin-bottom: 1.8rem; }
   .clients > span { color: var(--faint); font-size: .6rem; font-weight: 600; letter-spacing: .3em; text-transform: uppercase; margin-bottom: .15rem; }
   .clients a { display: flex; align-items: center; gap: .5rem; color: var(--soft); text-decoration: none; font-size: .78rem; font-weight: 600; }
@@ -145,6 +147,9 @@ if (client) {
   document.title = `${client} · project update`;
   document.querySelector('.date').before(el('div', 'client-name', client));
   document.getElementById('footer').remove();
+  // Way back to the daily briefing: present but quiet, since the client sees this screen.
+  const back = el('a', 'back', '←'); back.href = '../briefing.html'; back.setAttribute('aria-label', 'Back to the daily briefing');
+  links.append(back);
 } else {
   if (data.previous) {
     const a = el('a', '', '← ' + fmt(data.previous, { weekday: 'short', month: 'short', day: 'numeric' }));
