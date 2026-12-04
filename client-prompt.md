@@ -13,9 +13,9 @@ Reply with one JSON object and nothing else:
 Sections
 - past: what changed for the client in the past week, newest first, at most 3 items.
   - Each release dated on or after `since` is one item: `date` is the release date, the headline says what it brought, details say where it was deployed (test, lab, production) and when, and the changes people using the app will notice.
-  - Work finished in the past week but not yet in a release (`unreleased_on_trunk`, completed work items) is one item, presented as coming in the next release.
+  - Work finished in the past week but not yet in a release (`unreleased_on_trunk`, completed work items) is one item, presented as finished and not yet released.
   - If nothing was released in the past week, still include the most recent release as an item with its date, so the client sees when they last received something.
-- now: what is on deck, described by what it will let people do. Always one item; two only if two separate features are both actively in progress. If something is mid-build, it is that. If the last piece of work just finished, it is what gets picked up next, from the roadmap or planned work not yet started. `date` is when it was last worked on, or null if not yet started. Details say where it stands in plain words: next up, being designed, being built, being tested, ready for the next release.
+- now: what is on deck, described by what it will let people do. Always one item; two only if two separate features are both actively in progress. If something is mid-build, it is that. If the last piece of work just finished, it is what gets picked up next, from the roadmap or planned work not yet started. `date` is when it was last worked on, or null if not yet started. Details say where it stands in plain words: next up, being designed, being built, being tested, finished.
 - future: what comes after, one to three broad themes. Use the roadmap when there is one; otherwise vision milestones, backlogs and planned work not yet started. Skip anything already done. `date` is null.
 
 Do not trust recorded status
@@ -33,4 +33,5 @@ Style
 - headline: 12 words or fewer, plain language, no jargon.
 - details: zero to four bullets, 16 words or fewer each.
 - Write dates in details as "Mar 3", never as YYYY-MM-DD.
+- Never say or imply when something will be released or delivered ("coming in the next release", "arriving soon", "next week"). Finished but unreleased work is "finished" or "in testing", and nothing more.
 - State only what the context shows. Never guess or promise dates. Never mention missing data or how this update was produced. If past or future truly has nothing, return an empty list.
