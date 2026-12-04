@@ -70,18 +70,18 @@
 
   .item { border-top: 1px solid var(--line); }
   .item:first-child { border-top: 0; }
-  .item > button { all: unset; box-sizing: border-box; width: 100%; cursor: pointer; display: grid;
+  .item > .head { all: unset; box-sizing: border-box; width: 100%; cursor: pointer; display: grid;
                    grid-template-columns: auto 1fr auto; column-gap: 1.1rem; align-items: start; padding: 1.15rem .4rem; border-radius: 12px; }
-  .item > button:hover { background: var(--card); }
-  .item > button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-  .item.plain > button { cursor: default; } .item.plain > button:hover { background: none; }
+  .item > .head:hover { background: var(--card); }
+  .item > .head:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .item.plain > .head { cursor: default; } .item.plain > .head:hover { background: none; }
   .rank { font-variant-numeric: tabular-nums; font-weight: 700; color: var(--faint); font-size: 1rem; padding-top: .35rem; min-width: 1.2rem; }
   .project { display: inline-flex; align-items: center; gap: .45rem; font-size: .8rem; font-weight: 650; letter-spacing: .04em;
              text-transform: uppercase; color: var(--soft); }
   .project i { width: .55rem; height: .55rem; border-radius: 50%; background: var(--dot); }
   .headline { display: block; margin-top: .2rem; font-size: clamp(1.2rem, 2.1vw, 1.55rem); font-weight: 600; line-height: 1.25; letter-spacing: -.012em; text-wrap: balance; }
   .item.lead .headline { font-size: clamp(2rem, 4.6vw, 3.5rem); font-weight: 680; line-height: 1.06; letter-spacing: -.03em; margin-top: .5rem; }
-  .item.lead > button { padding: .4rem .4rem 1.8rem; }
+  .item.lead > .head { padding: .4rem .4rem 1.8rem; }
   .item.lead .rank { padding-top: .1rem; }
   .plus { color: var(--faint); font-size: 1.4rem; line-height: 1; padding-top: .3rem; transition: transform .2s; }
   .item.open .plus { transform: rotate(45deg); color: var(--accent); }
@@ -95,6 +95,28 @@
   .empty { color: var(--faint); font-size: 1.3rem; }
   .why { color: var(--faint); font-size: .85rem; font-weight: 400; text-transform: none; letter-spacing: 0; }
   footer { position: fixed; right: 1.6rem; bottom: 1.1rem; color: var(--faint); font-size: .72rem; opacity: .7; }
+
+  /* Client pages: nothing toggles, and text can be corrected before a meeting (saved in this browser only). */
+  body.client .item > .head { cursor: default; } body.client .item > .head:hover { background: none; }
+  .edit { position: fixed; right: 1.4rem; bottom: 1rem; z-index: 6; display: flex; align-items: center; gap: .9rem; }
+  .edit button { all: unset; cursor: pointer; color: var(--faint); font-size: .72rem; font-weight: 600; letter-spacing: .16em; text-transform: uppercase; }
+  .edit button:hover { color: var(--ink); }
+  .edit .pen { font-size: 1.1rem; letter-spacing: 0; text-transform: none; opacity: .45; transition: opacity .2s; }
+  .edit .pen:hover { opacity: 1; }
+  .edit .reset { display: none; }
+  body.editing .edit .reset { display: inline; }
+  body.editing .edit .pen { opacity: 1; color: var(--now); font-size: .72rem; letter-spacing: .16em; text-transform: uppercase; }
+  [contenteditable] { outline: none; border-radius: 4px; cursor: text; }
+  body.editing [contenteditable]:hover { background: var(--card); }
+  body.editing [contenteditable]:focus { background: var(--card); box-shadow: 0 0 0 1px var(--line); }
+  body.client .details li { display: flex; gap: .6rem; align-items: baseline; }
+  .details li .t { flex: 1; }
+  .details li .rm, body.client .details li.add { display: none; }
+  body.editing .details li .rm { display: inline; all: unset; cursor: pointer; color: var(--faint); padding: 0 .3rem; }
+  body.editing .details li .rm:hover { color: var(--now); }
+  body.editing .details li.add { display: block; border-left-color: transparent; }
+  .details li.add button { all: unset; cursor: pointer; color: var(--faint); font-size: .85rem; }
+  .details li.add button:hover { color: var(--ink); }
   @media (max-width: 980px) {
     .rail { position: static; width: auto; flex-direction: row; align-items: flex-end; gap: 1.6rem; padding: 1.6rem clamp(1.2rem, 5vw, 4rem) 0; }
     .date .day { font-size: 2.6rem; }
@@ -106,7 +128,7 @@
     section { height: auto; min-height: 100vh; overflow: visible; }
     .inner { padding-top: 3rem; }
     footer { display: none; }
-    .item > button { column-gap: .7rem; }
+    .item > .head { column-gap: .7rem; }
   }
   @media (prefers-reduced-motion: reduce) { main { scroll-behavior: auto; } .details, .plus { transition: none; } }
 </style>
@@ -176,6 +198,86 @@ const sections = client ? [
   ['now', 'Now', 'in the order to pick things up'],
   ['future', 'Future', 'what comes after'],
 ];
+// Client-page corrections live in this browser's localStorage, per day and project. Each item's
+// edit is keyed to the text the model wrote, so a rebuilt page with different text drops the
+// edit rather than applying it to the wrong item.
+const store = client && `briefing-edits:${data.date}:${client}`;
+let saved = {};
+try { saved = (store && JSON.parse(localStorage.getItem(store) || '{}')) || {}; } catch { saved = {}; }
+const dateLabel = iso => iso ? fmt(iso, { month: 'short', day: 'numeric', year: 'numeric' }) : '';
+
+function bullet(ul, text, before) {
+  const li = el('li'), t = el('span', 't', text), rm = el('button', 'rm', '×');
+  rm.type = 'button'; rm.title = 'Remove';
+  rm.addEventListener('click', () => { li.remove(); saveEdits(); });
+  li.append(t, rm);
+  ul.insertBefore(li, before);
+  if (document.body.classList.contains('editing')) t.contentEditable = editableValue;
+  return t;
+}
+
+function clientItem(list, key, original, i) {
+  const sig = JSON.stringify([original.date, original.headline, original.details]);
+  const edit = (saved[key] || []).find(e => e.sig === sig);
+  const it = edit || { date: dateLabel(original.date), headline: original.headline, details: original.details };
+  const item = el('div', 'item open' + (i === 0 ? ' lead' : '')); item.dataset.sig = sig;
+  const head = el('div', 'head'), text = el('span');
+  text.append(el('span', 'project', it.date), el('span', 'headline', it.headline));
+  head.append(el('span'), text, el('span'));
+  const det = el('div', 'details'), inner = el('div'), ul = el('ul');
+  const add = el('li', 'add'), addBtn = el('button', '', '+ add detail'); addBtn.type = 'button';
+  add.append(addBtn); ul.append(add);
+  it.details.forEach(t => bullet(ul, t, add));
+  addBtn.addEventListener('click', () => { bullet(ul, '', add).focus(); });
+  inner.append(ul); det.append(inner); item.append(head, det);
+  list.append(item);
+}
+
+function saveEdits() {
+  const out = {};
+  for (const [key] of sections) {
+    out[key] = [...document.querySelectorAll(`#${key} .item`)].map(item => ({
+      sig: item.dataset.sig,
+      date: item.querySelector('.project').textContent.trim(),
+      headline: item.querySelector('.headline').textContent.trim(),
+      details: [...item.querySelectorAll('li:not(.add) .t')].map(t => t.textContent.trim()).filter(Boolean),
+    }));
+  }
+  localStorage.setItem(store, JSON.stringify(out));
+}
+
+// plaintext-only keeps pasted formatting out; older browsers fall back to plain editing.
+const editableValue = (() => { const d = document.createElement('div'); d.contentEditable = 'plaintext-only';
+  return d.contentEditable === 'plaintext-only' ? 'plaintext-only' : 'true'; })();
+function setEditing(on) {
+  document.body.classList.toggle('editing', on);
+  document.querySelectorAll('.project, .headline, li:not(.add) .t').forEach(n => {
+    if (on) n.contentEditable = editableValue; else n.removeAttribute('contenteditable');
+  });
+  document.querySelector('.edit .pen').textContent = on ? 'Done' : '✎';
+  if (!on) { document.activeElement && document.activeElement.blur(); saveEdits(); }
+}
+
+if (client) {
+  document.body.classList.add('client');
+  const bar = el('div', 'edit');
+  const reset = el('button', 'reset', 'Reset'), pen = el('button', 'pen', '✎');
+  reset.type = pen.type = 'button'; pen.title = 'Edit text';
+  reset.addEventListener('click', () => {
+    if (confirm('Discard your edits to this page?')) { localStorage.removeItem(store); location.reload(); }
+  });
+  pen.addEventListener('click', () => setEditing(!document.body.classList.contains('editing')));
+  bar.append(reset, pen); document.body.append(bar);
+  document.addEventListener('input', saveEdits);
+  // Enter finishes a line instead of adding a line break; in a bullet it starts the next bullet.
+  document.addEventListener('keydown', e => {
+    if (!e.target.isContentEditable || e.key !== 'Enter') return;
+    e.preventDefault();
+    const li = e.target.closest('li');
+    if (li) bullet(li.parentNode, '', li.nextSibling).focus(); else e.target.blur();
+  });
+}
+
 const main = document.getElementById('main');
 for (const [key, title, sub] of sections) {
   const sec = el('section'); sec.id = key;
@@ -185,22 +287,19 @@ for (const [key, title, sub] of sections) {
   const ranked = key === 'now' && !client;
   const list = el('div', ranked ? 'list' : 'list noRank');
   if (!items.length) list.append(el('p', 'empty', client ? 'Nothing to report here yet.' : 'Nothing here today.'));
-  items.forEach((it, i) => {
+  items.forEach((original, i) => {
+    if (client) { clientItem(list, key, original, i); return; }
+    const it = original;
     const has = it.details && it.details.length;
-    const open = client && has;  // a client is shown the detail without asking for it
-    const item = el('div', 'item' + (i === 0 ? ' lead' : '') + (has ? '' : ' plain') + (open ? ' open' : ''));
-    const btn = el('button'); btn.type = 'button';
-    if (has) btn.setAttribute('aria-expanded', String(open));
+    const item = el('div', 'item' + (i === 0 ? ' lead' : '') + (has ? '' : ' plain'));
+    const btn = el('button', 'head'); btn.type = 'button';
+    if (has) btn.setAttribute('aria-expanded', 'false');
     const text = el('span');
-    const proj = el('span', 'project');
-    if (client) {
-      if (it.date) proj.append(fmt(it.date, { month: 'short', day: 'numeric', year: 'numeric' }));
-    } else {
-      const d = el('i'); d.style.setProperty('--dot', dot(it.project));
-      proj.append(d, it.project);
-      if (it.date) proj.append(el('span', 'why', '· ' + (key === 'now' ? 'last touched ' : '') + fmt(it.date, { month: 'short', day: 'numeric' })));
-      if (key === 'now' && why[it.project]) proj.append(el('span', 'why', '· ' + why[it.project]));
-    }
+    const proj = el('span', 'project'), d = el('i');
+    d.style.setProperty('--dot', dot(it.project));
+    proj.append(d, it.project);
+    if (it.date) proj.append(el('span', 'why', '· ' + (key === 'now' ? 'last touched ' : '') + fmt(it.date, { month: 'short', day: 'numeric' })));
+    if (key === 'now' && why[it.project]) proj.append(el('span', 'why', '· ' + why[it.project]));
     text.append(proj, rich(el('span', 'headline'), it.headline));
     btn.append(ranked ? el('span', 'rank', String(i + 1)) : el('span'), text, el('span', 'plus', has ? '+' : ''));
     item.append(btn);
@@ -257,7 +356,12 @@ const stepKeys = { ArrowDown: 1, ArrowRight: 1, PageDown: 1, ' ': 1, ArrowUp: -1
 
 document.addEventListener('keydown', e => {
   if (e.metaKey || e.ctrlKey || e.altKey) return;
-  if (client && e.key === 'Escape') { location.href = '../briefing.html'; return; }
+  // While typing, keys belong to the text: Esc only leaves the field, nothing navigates.
+  if (e.target.isContentEditable) { if (e.key === 'Escape') e.target.blur(); return; }
+  if (client && e.key === 'Escape') {
+    if (document.body.classList.contains('editing')) setEditing(false); else location.href = '../briefing.html';
+    return;
+  }
   const dir = stepKeys[e.key];
   const onButton = e.target.closest && e.target.closest('button');
   if (dir && getComputedStyle(main).overflowY === 'auto' && !(e.key === ' ' && onButton)) {
@@ -265,7 +369,7 @@ document.addEventListener('keydown', e => {
   }
   const target = { '1': 'past', '2': 'now', '3': 'future' }[e.key];
   if (target) document.getElementById(target).scrollIntoView();
-  if (e.key.toLowerCase() === 'e') {
+  if (!client && e.key.toLowerCase() === 'e') {
     const items = [...document.querySelectorAll('.item:not(.plain)')];
     const open = !items.every(i => i.classList.contains('open'));
     items.forEach(i => { i.classList.toggle('open', open); i.querySelector('button').setAttribute('aria-expanded', String(open)); });

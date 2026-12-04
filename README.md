@@ -18,6 +18,8 @@ Every day is kept in `briefings/YYYY-MM-DD/`. `briefings/index.html` lists them 
 
 The daily page is for you. Its "Client views" links open one project's page written for that project's client, for screen sharing: what was released in the past week and what it changed, what is on deck, and broad themes ahead. Arrows, space and Page Up/Down step through the sections; Esc returns to the daily page.
 
+To fix wording before a meeting, click the faint ✎ in the bottom-right corner: dates, headlines and bullets become editable, and bullets can be added or removed. Edits are saved in this browser's localStorage for that day and project only, never in the JSON, and are dropped if the page is rebuilt with different text. Reset discards them.
+
 Releases are read from tags (`vX.Y.Z`, or environment-prefixed like `test-X.Y.Z`). Where a release went comes from deploy-record commits whose subject contains `update YAML files for <tag>`. A repo without matching tags gets a note under its link.
 
 ## Setup
