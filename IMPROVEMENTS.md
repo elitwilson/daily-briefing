@@ -18,3 +18,7 @@ Roughly in order of how much they would sharpen the page.
 - No tests yet; this is one script.
 - Branches older than 120 days are ignored when listing unmerged work.
 - The roadmap is cut at 14,000 characters per repo.
+
+## Ideas not yet started
+- **Learning from feedback.** A small note box on the page for "you missed X" or "do Y next time". This needs a local server, because a `file://` page can't save. A `claude -p` step would sort each note into a judgment fix (added to a lessons file the briefing reads), a project fact (added to that repo's `notes`) or a data gap (a proposed collector change for a human to apply). Lessons would be merged rather than appended, with each change committed to a local-only git repo for personal state. Replaying a past `context.json` would show whether a lesson helped.
+- **Viewing on iPhone.** Serve the same local server over Tailscale and add it to the home screen, which keeps it off the public internet. Fallbacks: a read-only copy in iCloud Drive, or the same Wi-Fi only. A native app isn't worth it.

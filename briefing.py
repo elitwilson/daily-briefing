@@ -8,6 +8,7 @@ Each day gets briefings/YYYY-MM-DD/ holding:
   context.json   facts gathered from the repos (no LLM)
   briefing.json  the model's Past / Now / Future, as data
   briefing.html  the page that opens in the browser
+  clients/       one page per project, written for that project's client
 """
 from __future__ import annotations
 
@@ -19,6 +20,7 @@ import re
 import subprocess
 import sys
 import tempfile
+from concurrent.futures import ThreadPoolExecutor
 from datetime import date, datetime, timedelta
 from pathlib import Path
 
@@ -37,6 +39,11 @@ SECTIONS = ("past", "now", "future")
 ROADMAP_CHAR_LIMIT = 14000
 OTHER_DOC_CHAR_LIMIT = 6000
 CLAUDE_TIMEOUT_SECONDS = 900
+CLIENT_WINDOW_DAYS = 7
+# v1.2.3, or env-prefixed like test-1.2.3; the prefix names the environment the tag deploys to.
+RELEASE_TAG = re.compile(r"^(?:([A-Za-z]+)-)?v?(\d+)\.(\d+)\.(\d+)$")
+# Deploy record commits, e.g. "chore(stage test): update YAML files for v1.2.3".
+DEPLOY_COMMIT = re.compile(r"\((?:stage )?([\w ,-]+)\): update YAML files for (\S+)")
 
 
 def log(msg: str) -> None:
@@ -108,6 +115,54 @@ def collect_git(repo: Path, trunk: str, authors: list[str], since: date) -> dict
     if trunk != "main" and git(repo, "rev-parse", "--verify", "--quiet", "main"):
         out["trunk_commits_not_on_main"] = int(git(repo, "rev-list", "--count", f"main..{trunk}") or 0)
     return out
+
+
+def collect_releases(repo: Path, trunk: str, since: date) -> dict:
+    """Releases are tags; where they went is read from deploy-record commits naming the tag."""
+    tags = []
+    for row in git(repo, "for-each-ref", "refs/tags", "--format=%(refname:short)|%(creatordate:short)").splitlines():
+        name, _, made = row.partition("|")
+        m = RELEASE_TAG.match(name)
+        if m:
+            tags.append({"tag": name, "date": made, "prefix": m.group(1) or "",
+                         "version": tuple(int(x) for x in m.group(2, 3, 4))})
+    if not tags:
+        return {"note": "no release tags (expected vX.Y.Z or <env>-X.Y.Z)"}
+
+    deploys: dict[str, list[dict]] = {}
+    for row in git(repo, "log", "--all", "--format=%ad|%s", "--date=short", "--grep=update YAML files for").splitlines():
+        made, _, subject = row.partition("|")
+        m = DEPLOY_COMMIT.search(subject)
+        if m:
+            deploys.setdefault(m.group(2), []).append({"environment": m.group(1), "date": made})
+
+    tags.sort(key=lambda t: (t["date"], t["version"]))
+    previous = {}  # tag -> the tag before it in the same series
+    for prefix in {t["prefix"] for t in tags}:
+        series = sorted((t for t in tags if t["prefix"] == prefix), key=lambda t: t["version"])
+        previous.update({b["tag"]: a["tag"] for a, b in zip(series, series[1:])})
+
+    def release(t: dict) -> dict:
+        span = f"{previous[t['tag']]}..{t['tag']}" if t["tag"] in previous else t["tag"]
+        commits = git(repo, "log", "--no-merges", "--format=%ad|%s", "--date=short", span).splitlines()
+        row = {"tag": t["tag"], "date": t["date"], "in_past_week": t["date"] >= since.isoformat(),
+               "commits": [dict(zip(("date", "subject"), c.split("|", 1))) for c in commits[:30]],
+               "commit_count": len(commits)}
+        if t["prefix"]:
+            row["tag_environment"] = t["prefix"]
+        if deploys.get(t["tag"]):
+            row["deployed"] = deploys[t["tag"]]
+        return row
+
+    latest = tags[-1]
+    chosen = [t for t in tags if t["date"] >= since.isoformat()] or [latest]
+    unreleased = git(repo, "log", "--no-merges", "--format=%ad|%s", "--date=short", f"{latest['tag']}..{trunk}").splitlines()
+    return {
+        "releases": [release(t) for t in reversed(chosen[-6:])],
+        "latest_release": {"tag": latest["tag"], "date": latest["date"]},
+        "unreleased_on_trunk": [dict(zip(("date", "subject"), c.split("|", 1))) for c in unreleased[:30]],
+        "unreleased_commit_count": len(unreleased),
+    }
 
 
 def front_matter(text: str) -> tuple[dict, str]:
@@ -323,6 +378,7 @@ def collect(cfg: dict, day: date) -> dict:
             trunk = r.get("trunk", "main")
             entry["work"] = collect_work(repo, art, trunk, since)
             entry["planning_docs"] = collect_planning_docs(repo, art, r.get("roadmap", "roadmap.md"))
+            entry["releases"] = collect_releases(repo, trunk, day - timedelta(days=CLIENT_WINDOW_DAYS))
         repos.append(entry)
         log(f"collect: {r['name']}")
     previous = json.loads((day_dir(prev) / "briefing.json").read_text()) if prev else None
@@ -344,7 +400,7 @@ def call_claude(prompt: str, context: str) -> str:
     return result.stdout
 
 
-def parse_briefing(text: str, repo_names: list[str]) -> dict:
+def parse_sections(text: str, need_project: bool) -> dict:
     start, end = text.find("{"), text.rfind("}")
     if start < 0 or end < 0:
         raise SystemExit("model reply had no JSON object")
@@ -352,13 +408,18 @@ def parse_briefing(text: str, repo_names: list[str]) -> dict:
     for section in SECTIONS:
         items = data.get(section)
         if not isinstance(items, list):
-            raise SystemExit(f"briefing is missing the '{section}' list")
+            raise SystemExit(f"reply is missing the '{section}' list")
         for item in items:
-            if not item.get("project") or not item.get("headline"):
+            if not item.get("headline") or (need_project and not item.get("project")):
                 raise SystemExit(f"'{section}' has an item without project or headline")
             item["details"] = [str(d) for d in item.get("details") or []]
             if not re.fullmatch(r"\d{4}-\d{2}-\d{2}", str(item.get("date") or "")):
                 item["date"] = None
+    return data
+
+
+def parse_briefing(text: str, repo_names: list[str]) -> dict:
+    data = parse_sections(text, need_project=True)
     data.setdefault("priority", [{"project": n, "why": ""} for n in repo_names])
     return data
 
@@ -366,6 +427,35 @@ def parse_briefing(text: str, repo_names: list[str]) -> dict:
 def synthesize(context: dict) -> dict:
     reply = call_claude((ROOT / "prompt.md").read_text(), json.dumps(context, ensure_ascii=False))
     return parse_briefing(reply, [r["name"] for r in context["repos"]])
+
+
+def slug(name: str) -> str:
+    return re.sub(r"[^a-z0-9]+", "-", name.lower()).strip("-")
+
+
+def synthesize_clients(context: dict, folder: Path) -> None:
+    """One call per project, each seeing only its own project, so no page can mention another client's work."""
+    out = folder / "clients"
+    out.mkdir(exist_ok=True)
+    prompt = (ROOT / "client-prompt.md").read_text()
+    since = (date.fromisoformat(context["today"]) - timedelta(days=CLIENT_WINDOW_DAYS)).isoformat()
+    repos = [r for r in context["repos"] if "error" not in r]
+
+    def one(repo: dict) -> None:
+        project = {"today": context["today"], "since": since, "project": repo}
+        data = parse_sections(call_claude(prompt, json.dumps(project, ensure_ascii=False)), need_project=False)
+        data["project"] = repo["name"]
+        data["release_note"] = repo.get("releases", {}).get("note")
+        (out / f"{slug(repo['name'])}.json").write_text(json.dumps(data, indent=1, ensure_ascii=False))
+
+    with ThreadPoolExecutor(max_workers=len(repos) or 1) as pool:
+        futures = {pool.submit(one, r): r["name"] for r in repos}
+    for future, name in futures.items():
+        try:
+            future.result()
+            log(f"clients: wrote {name}")
+        except (SystemExit, Exception) as err:  # one failed page must not cost the others or the briefing
+            log(f"clients: {name} failed: {err}")
 
 
 # ----------------------------------------------------------------- render
@@ -379,13 +469,22 @@ def render(day: date) -> Path:
     briefing = json.loads((folder / "briefing.json").read_text())
     context = json.loads((folder / "context.json").read_text())
     prev = previous_day(day)
+    clients = []
+    for path in sorted((folder / "clients").glob("*.json")):
+        data = json.loads(path.read_text())
+        clients.append({"project": data["project"], "href": f"clients/{path.stem}.html", "note": data.get("release_note")})
+        page_data = {"date": day.isoformat(), "client": data["project"], "briefing": data}
+        (folder / "clients" / f"{path.stem}.html").write_text(page(page_data, day))
     payload = {"date": day.isoformat(), "since": context["since"], "previous": prev.isoformat() if prev else None,
-               "briefing": briefing}
-    page = (ROOT / "template.html").read_text().replace("__DATE__", day.isoformat()).replace("__DATA__", embed(payload))
+               "briefing": briefing, "clients": clients}
     out = folder / "briefing.html"
-    out.write_text(page)
+    out.write_text(page(payload, day))
     render_index()
     return out
+
+
+def page(payload: dict, day: date) -> str:
+    return (ROOT / "template.html").read_text().replace("__DATE__", day.isoformat()).replace("__DATA__", embed(payload))
 
 
 def render_index() -> None:
@@ -403,7 +502,8 @@ def render_index() -> None:
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    parser.add_argument("stage", choices=["run", "collect", "synthesize", "render", "deliver"])
+    parser.add_argument("stage", choices=["run", "collect", "synthesize", "clients", "render", "deliver"],
+                        help="clients rebuilds only the client pages, from today's context.json")
     parser.add_argument("--force", action="store_true", help="rebuild even if today's briefing exists")
     parser.add_argument("--no-open", action="store_true", help="do not open the browser")
     parser.add_argument("--date", type=date.fromisoformat, default=date.today(), help="YYYY-MM-DD (default today)")
@@ -422,7 +522,10 @@ def main() -> int:
         context = json.loads((folder / "context.json").read_text())
         log("synthesize: asking claude")
         (folder / "briefing.json").write_text(json.dumps(synthesize(context), indent=1, ensure_ascii=False))
-    if args.stage in ("run", "render"):
+    if args.stage in ("run", "clients"):
+        log("clients: asking claude, one call per project")
+        synthesize_clients(json.loads((folder / "context.json").read_text()), folder)
+    if args.stage in ("run", "clients", "render"):
         log(f"render: wrote {render(args.date)}")
     if args.stage in ("run", "deliver") and not args.no_open:
         subprocess.run(["open", str(html_path.resolve())], check=False)

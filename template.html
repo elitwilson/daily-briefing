@@ -46,6 +46,13 @@
   .archive { display: flex; flex-direction: column; gap: .55rem; }
   .archive a { color: var(--faint); text-decoration: none; font-size: .68rem; font-weight: 600; letter-spacing: .16em; text-transform: uppercase; }
   .archive a:hover { color: var(--ink); }
+  .clients { display: flex; flex-direction: column; gap: .5rem; margin-bottom: 1.8rem; }
+  .clients > span { color: var(--faint); font-size: .6rem; font-weight: 600; letter-spacing: .3em; text-transform: uppercase; margin-bottom: .15rem; }
+  .clients a { display: flex; align-items: center; gap: .5rem; color: var(--soft); text-decoration: none; font-size: .78rem; font-weight: 600; }
+  .clients a i { width: .45rem; height: .45rem; border-radius: 50%; background: var(--dot); flex: none; }
+  .clients a:hover { color: var(--ink); }
+  .clients small { display: block; color: var(--faint); font-size: .62rem; font-weight: 400; padding-left: .95rem; margin-top: -.3rem; }
+  .client-name { font-size: 1.05rem; font-weight: 650; line-height: 1.2; margin-bottom: 1.4rem; padding-right: 1rem; }
   /* One section fills the window at a time. main snaps between them; a section that is
      taller than the window (details expanded) scrolls inside itself first. */
   main { padding-left: 13rem; height: 100vh; overflow-y: auto; scroll-snap-type: y mandatory; scroll-behavior: smooth; scrollbar-width: none; }
@@ -106,10 +113,10 @@
 <aside class="rail">
   <div class="date"><span class="dow" id="dow"></span><span class="day" id="day"></span><span class="mon" id="mon"></span></div>
   <nav id="nav"><a href="#past"><i></i>Past</a><a href="#now"><i></i>Now</a><a href="#future"><i></i>Future</a></nav>
-  <div class="archive" id="links"></div>
+  <div><div class="clients" id="clients"></div><div class="archive" id="links"></div></div>
 </aside>
 <main id="main"></main>
-<footer>Click a line for detail · keys 1 2 3 jump between sections · E expands everything</footer>
+<footer id="footer">Click a line for detail · arrows or 1 2 3 move between sections · E expands everything</footer>
 <script id="data" type="application/json">__DATA__</script>
 <script>
 const data = JSON.parse(document.getElementById('data').textContent);
@@ -127,17 +134,39 @@ const rich = (node, text) => {            // `code` spans only; everything else 
   return node;
 };
 
+// A client page is one project, written for that project's client and shown on a shared
+// screen: nothing on it may point to the other projects or to the developer's own briefing.
+const client = data.client;
 document.getElementById('dow').textContent = fmt(data.date, { weekday: 'long' });
 document.getElementById('day').textContent = fmt(data.date, { day: '2-digit' });
 document.getElementById('mon').textContent = fmt(data.date, { month: 'short', year: 'numeric' });
 const links = document.getElementById('links');
-if (data.previous) {
-  const a = el('a', '', '← ' + fmt(data.previous, { weekday: 'short', month: 'short', day: 'numeric' }));
-  a.href = `../${data.previous}/briefing.html`; links.append(a);
+if (client) {
+  document.title = `${client} · project update`;
+  document.querySelector('.date').before(el('div', 'client-name', client));
+  document.getElementById('footer').remove();
+} else {
+  if (data.previous) {
+    const a = el('a', '', '← ' + fmt(data.previous, { weekday: 'short', month: 'short', day: 'numeric' }));
+    a.href = `../${data.previous}/briefing.html`; links.append(a);
+  }
+  { const a = el('a', '', 'All briefings'); a.href = '../index.html'; links.append(a); }
+  const box = document.getElementById('clients');
+  const pages = [...(data.clients || [])].sort((x, y) => order.indexOf(x.project) - order.indexOf(y.project));
+  if (pages.length) box.append(el('span', '', 'Client views'));
+  pages.forEach(c => {
+    const a = el('a'); a.href = c.href;
+    const d = el('i'); d.style.setProperty('--dot', dot(c.project));
+    a.append(d, c.project); box.append(a);
+    if (c.note) box.append(el('small', '', c.note));
+  });
 }
-{ const a = el('a', '', 'All briefings'); a.href = '../index.html'; links.append(a); }
 
-const sections = [
+const sections = client ? [
+  ['past', 'Past', 'the past week'],
+  ['now', 'Now', 'in progress'],
+  ['future', 'Future', 'on the horizon'],
+] : [
   ['past', 'Past', 'the last thing finished in each project'],
   ['now', 'Now', 'in the order to pick things up'],
   ['future', 'Future', 'what comes after'],
@@ -148,20 +177,27 @@ for (const [key, title, sub] of sections) {
   const inner = el('div', 'inner'); sec.append(inner);
   const label = el('div', 'label'); label.append(el('h2', '', title), el('span', '', sub)); inner.append(label);
   const items = b[key] || [];
-  const list = el('div', key === 'now' ? 'list' : 'list noRank');
-  if (!items.length) list.append(el('p', 'empty', 'Nothing here today.'));
+  const ranked = key === 'now' && !client;
+  const list = el('div', ranked ? 'list' : 'list noRank');
+  if (!items.length) list.append(el('p', 'empty', client ? 'Nothing to report here yet.' : 'Nothing here today.'));
   items.forEach((it, i) => {
     const has = it.details && it.details.length;
-    const item = el('div', 'item' + (i === 0 ? ' lead' : '') + (has ? '' : ' plain'));
+    const open = client && has;  // a client is shown the detail without asking for it
+    const item = el('div', 'item' + (i === 0 ? ' lead' : '') + (has ? '' : ' plain') + (open ? ' open' : ''));
     const btn = el('button'); btn.type = 'button';
-    if (has) btn.setAttribute('aria-expanded', 'false');
+    if (has) btn.setAttribute('aria-expanded', String(open));
     const text = el('span');
-    const proj = el('span', 'project'); const d = el('i'); d.style.setProperty('--dot', dot(it.project));
-    proj.append(d, it.project);
-    if (it.date) proj.append(el('span', 'why', '· ' + (key === 'now' ? 'last touched ' : '') + fmt(it.date, { month: 'short', day: 'numeric' })));
-    if (key === 'now' && why[it.project]) proj.append(el('span', 'why', '· ' + why[it.project]));
+    const proj = el('span', 'project');
+    if (client) {
+      if (it.date) proj.append(fmt(it.date, { month: 'short', day: 'numeric', year: 'numeric' }));
+    } else {
+      const d = el('i'); d.style.setProperty('--dot', dot(it.project));
+      proj.append(d, it.project);
+      if (it.date) proj.append(el('span', 'why', '· ' + (key === 'now' ? 'last touched ' : '') + fmt(it.date, { month: 'short', day: 'numeric' })));
+      if (key === 'now' && why[it.project]) proj.append(el('span', 'why', '· ' + why[it.project]));
+    }
     text.append(proj, rich(el('span', 'headline'), it.headline));
-    btn.append(key === 'now' ? el('span', 'rank', String(i + 1)) : el('span'), text, el('span', 'plus', has ? '+' : ''));
+    btn.append(ranked ? el('span', 'rank', String(i + 1)) : el('span'), text, el('span', 'plus', has ? '+' : ''));
     item.append(btn);
     if (has) {
       const det = el('div', 'details'), inner = el('div'), ul = el('ul');
@@ -203,8 +239,25 @@ window.addEventListener('wheel', e => {
   if (next) { held = true; movedAt = now; next.scrollIntoView(); }
 }, { passive: false });
 
+// Arrows, space and page keys step one section at a time, for presenting. Like the wheel,
+// a section taller than the window pages through its own content before moving on.
+const step = dir => {
+  const i = Math.max(0, Math.min(secs.length - 1, Math.round(main.scrollTop / main.clientHeight))), sec = secs[i];
+  const room = dir > 0 ? sec.scrollHeight - sec.clientHeight - sec.scrollTop : sec.scrollTop;
+  if (room > 2) { sec.scrollBy({ top: dir * sec.clientHeight * 0.8, behavior: 'smooth' }); return; }
+  const next = secs[i + dir];
+  if (next) next.scrollIntoView();
+};
+const stepKeys = { ArrowDown: 1, ArrowRight: 1, PageDown: 1, ' ': 1, ArrowUp: -1, ArrowLeft: -1, PageUp: -1 };
+
 document.addEventListener('keydown', e => {
   if (e.metaKey || e.ctrlKey || e.altKey) return;
+  if (client && e.key === 'Escape') { location.href = '../briefing.html'; return; }
+  const dir = stepKeys[e.key];
+  const onButton = e.target.closest && e.target.closest('button');
+  if (dir && getComputedStyle(main).overflowY === 'auto' && !(e.key === ' ' && onButton)) {
+    e.preventDefault(); step(dir); return;
+  }
   const target = { '1': 'past', '2': 'now', '3': 'future' }[e.key];
   if (target) document.getElementById(target).scrollIntoView();
   if (e.key.toLowerCase() === 'e') {
