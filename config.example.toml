@@ -1,0 +1,31 @@
+# Copy to config.toml (which git ignores) and edit.
+# Which repos to brief on, and what the briefing should know about each.
+# Repo paths are relative to `workdev`. Order here does not matter; the briefing ranks them.
+
+workdev = ".."             # folder that holds the repos, relative to this one
+window_days = 3            # how far back "Past" looks when there is no earlier briefing
+
+[me]
+authors = ["Your Name"]    # git author names that count as your work
+# artifacts = ".artifacts/<you>"   # planning-artifact folder in each repo; defaults to your login name
+
+# Per repo:
+#   trunk      the branch that means "done" for you in this repo
+#   roadmap    path inside the repo (any format; the model reads it as prose)
+#   artifacts  optional; overrides [me].artifacts for this repo
+#   pin        optional; 1 = force to the top, 2 = next, ...
+#   notes      standing facts the briefing should not have to rediscover each morning
+
+[[repo]]
+name = "Shared App"
+path = "team/shared-app"
+trunk = "yourname"
+roadmap = "roadmap.md"
+notes = "Shared project; the roadmap covers the whole team. I own the frontend. My trunk is a user-named branch; main is the shared branch."
+
+[[repo]]
+name = "Solo Service"
+path = "solo-service"
+trunk = "main"
+roadmap = "roadmap.md"
+notes = "Solo project. Epics often get their own feature branch."

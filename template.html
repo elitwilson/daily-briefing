@@ -1,0 +1,218 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Work briefing · __DATE__</title>
+<style>
+  :root {
+    --bg: #f5f4f0; --ink: #16171a; --soft: #5d6068; --faint: #8b8e96; --line: rgba(22,23,26,.12);
+    --card: rgba(255,255,255,.6); --past: #6b7280; --now: #d9480f; --future: #3b5bdb;
+    --p0: #d9480f; --p1: #3b5bdb; --p2: #0c8599; --p3: #9c36b5; --p4: #5c940d; --p5: #c2255c;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #101114; --ink: #f1f1ee; --soft: #a4a7ae; --faint: #70737b; --line: rgba(241,241,238,.13);
+      --card: rgba(255,255,255,.04); --past: #9aa0aa; --now: #ff8a4c; --future: #8da2fb;
+      --p0: #ff8a4c; --p1: #8da2fb; --p2: #3bc9db; --p3: #da77f2; --p4: #a9e34b; --p5: #f783ac;
+    }
+  }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; }
+  body { margin: 0; overflow: hidden; background: var(--bg); color: var(--ink);
+         font: 17px/1.5 ui-sans-serif, -apple-system, "Segoe UI", Inter, Helvetica, Arial, sans-serif;
+         -webkit-font-smoothing: antialiased; }
+  .rail { position: fixed; inset: 0 auto 0 0; width: 13rem; z-index: 5; display: flex; flex-direction: column;
+          padding: 2.4rem 0 2.2rem 2.4rem; pointer-events: none; }
+  .rail > * { pointer-events: auto; }
+  .date { font-family: "Avenir Next", Avenir, Futura, "Century Gothic", ui-sans-serif, system-ui, sans-serif;
+          text-transform: uppercase; line-height: 1; }
+  .date span { display: block; }
+  .date .dow, .date .mon { font-size: .66rem; font-weight: 600; letter-spacing: .42em; }
+  .date .dow { color: var(--faint); }
+  .date .day { font-size: 3.6rem; font-weight: 200; letter-spacing: -.03em; margin: .6rem 0 .45rem -.18rem; }
+  .date .mon { display: flex; align-items: center; gap: .7rem; }
+  .date .mon::after { content: ""; width: 2.2rem; height: 1px; background: var(--now); }
+  .rail nav { margin: auto 0; display: flex; flex-direction: column; gap: 1.05rem; }
+  .rail nav a { display: flex; align-items: center; gap: .75rem; color: var(--faint); text-decoration: none;
+                font-size: .68rem; font-weight: 600; letter-spacing: .26em; text-transform: uppercase; transition: color .2s; }
+  .rail nav a i { width: .9rem; height: 1px; background: currentColor; transition: width .25s ease, background .2s; }
+  .rail nav a:hover { color: var(--soft); }
+  .rail nav a.on { color: var(--ink); }
+  .rail nav a.on i { width: 2.4rem; height: 2px; }
+  .rail nav a[href="#past"].on i { background: var(--past); }
+  .rail nav a[href="#now"].on i { background: var(--now); }
+  .rail nav a[href="#future"].on i { background: var(--future); }
+  .archive { display: flex; flex-direction: column; gap: .55rem; }
+  .archive a { color: var(--faint); text-decoration: none; font-size: .68rem; font-weight: 600; letter-spacing: .16em; text-transform: uppercase; }
+  .archive a:hover { color: var(--ink); }
+  /* One section fills the window at a time. main snaps between them; a section that is
+     taller than the window (details expanded) scrolls inside itself first. */
+  main { padding-left: 13rem; height: 100vh; overflow-y: auto; scroll-snap-type: y mandatory; scroll-behavior: smooth; scrollbar-width: none; }
+  main::-webkit-scrollbar { display: none; }
+
+  section { height: 100vh; overflow-y: auto; overscroll-behavior-y: auto; scroll-snap-align: start; scroll-snap-stop: always;
+            display: flex; flex-direction: column; scrollbar-width: thin; }
+  .inner { margin: auto; width: 100%; max-width: 1080px; padding: 4.5rem clamp(1.2rem, 5vw, 4rem) 4rem; }
+  .label { display: flex; align-items: baseline; gap: 1rem; margin-bottom: 2.2rem; }
+  .label h2 { margin: 0; font-size: .95rem; font-weight: 700; letter-spacing: .22em; text-transform: uppercase; color: var(--accent); }
+  .label span { color: var(--faint); font-size: .9rem; }
+  #past { --accent: var(--past); } #now { --accent: var(--now); } #future { --accent: var(--future); }
+
+  .item { border-top: 1px solid var(--line); }
+  .item:first-child { border-top: 0; }
+  .item > button { all: unset; box-sizing: border-box; width: 100%; cursor: pointer; display: grid;
+                   grid-template-columns: auto 1fr auto; column-gap: 1.1rem; align-items: start; padding: 1.15rem .4rem; border-radius: 12px; }
+  .item > button:hover { background: var(--card); }
+  .item > button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .item.plain > button { cursor: default; } .item.plain > button:hover { background: none; }
+  .rank { font-variant-numeric: tabular-nums; font-weight: 700; color: var(--faint); font-size: 1rem; padding-top: .35rem; min-width: 1.2rem; }
+  .project { display: inline-flex; align-items: center; gap: .45rem; font-size: .8rem; font-weight: 650; letter-spacing: .04em;
+             text-transform: uppercase; color: var(--soft); }
+  .project i { width: .55rem; height: .55rem; border-radius: 50%; background: var(--dot); }
+  .headline { display: block; margin-top: .2rem; font-size: clamp(1.2rem, 2.1vw, 1.55rem); font-weight: 600; line-height: 1.25; letter-spacing: -.012em; text-wrap: balance; }
+  .item.lead .headline { font-size: clamp(2rem, 4.6vw, 3.5rem); font-weight: 680; line-height: 1.06; letter-spacing: -.03em; margin-top: .5rem; }
+  .item.lead > button { padding: .4rem .4rem 1.8rem; }
+  .item.lead .rank { padding-top: .1rem; }
+  .plus { color: var(--faint); font-size: 1.4rem; line-height: 1; padding-top: .3rem; transition: transform .2s; }
+  .item.open .plus { transform: rotate(45deg); color: var(--accent); }
+  .details { display: grid; grid-template-rows: 0fr; transition: grid-template-rows .22s ease; }
+  .item.open .details { grid-template-rows: 1fr; }
+  .details > div { overflow: hidden; }
+  .details ul { margin: 0 0 1.3rem; padding: 0 0 0 calc(1.2rem + 1.5rem); list-style: none; color: var(--soft); }
+  .details li { padding: .22rem 0 .22rem 1rem; border-left: 2px solid var(--accent); margin-bottom: .3rem; }
+  .noRank .details ul { padding-left: 1.5rem; }
+  code { font: .88em ui-monospace, SFMono-Regular, Menlo, monospace; background: var(--card); border: 1px solid var(--line); padding: .05em .35em; border-radius: 5px; }
+  .empty { color: var(--faint); font-size: 1.3rem; }
+  .why { color: var(--faint); font-size: .85rem; font-weight: 400; text-transform: none; letter-spacing: 0; }
+  footer { position: fixed; right: 1.6rem; bottom: 1.1rem; color: var(--faint); font-size: .72rem; opacity: .7; }
+  @media (max-width: 980px) {
+    .rail { position: static; width: auto; flex-direction: row; align-items: flex-end; gap: 1.6rem; padding: 1.6rem clamp(1.2rem, 5vw, 4rem) 0; }
+    .date .day { font-size: 2.6rem; }
+    .rail nav { margin: 0 0 0 auto; flex-direction: row; gap: 1rem; }
+    .rail nav a i { display: none; }
+    .archive { display: none; }
+    body { overflow: auto; }
+    main { padding-left: 0; height: auto; overflow: visible; }
+    section { height: auto; min-height: 100vh; overflow: visible; }
+    .inner { padding-top: 3rem; }
+    footer { display: none; }
+    .item > button { column-gap: .7rem; }
+  }
+  @media (prefers-reduced-motion: reduce) { main { scroll-behavior: auto; } .details, .plus { transition: none; } }
+</style>
+</head>
+<body>
+<aside class="rail">
+  <div class="date"><span class="dow" id="dow"></span><span class="day" id="day"></span><span class="mon" id="mon"></span></div>
+  <nav id="nav"><a href="#past"><i></i>Past</a><a href="#now"><i></i>Now</a><a href="#future"><i></i>Future</a></nav>
+  <div class="archive" id="links"></div>
+</aside>
+<main id="main"></main>
+<footer>Click a line for detail · keys 1 2 3 jump between sections · E expands everything</footer>
+<script id="data" type="application/json">__DATA__</script>
+<script>
+const data = JSON.parse(document.getElementById('data').textContent);
+const b = data.briefing;
+const fmt = (iso, opts) => new Date(iso + 'T12:00').toLocaleDateString(undefined, opts);
+const el = (tag, cls, text) => { const n = document.createElement(tag); if (cls) n.className = cls; if (text != null) n.textContent = text; return n; };
+const order = (b.priority || []).map(p => p.project);
+const why = Object.fromEntries((b.priority || []).map(p => [p.project, p.why]));
+const dot = name => `var(--p${Math.max(order.indexOf(name), 0) % 6})`;
+const rich = (node, text) => {            // `code` spans only; everything else stays text
+  text.split(/(`[^`]+`)/).forEach(part => {
+    if (part.startsWith('`') && part.length > 2) node.append(el('code', '', part.slice(1, -1)));
+    else node.append(part);
+  });
+  return node;
+};
+
+document.getElementById('dow').textContent = fmt(data.date, { weekday: 'long' });
+document.getElementById('day').textContent = fmt(data.date, { day: '2-digit' });
+document.getElementById('mon').textContent = fmt(data.date, { month: 'short', year: 'numeric' });
+const links = document.getElementById('links');
+if (data.previous) {
+  const a = el('a', '', '← ' + fmt(data.previous, { weekday: 'short', month: 'short', day: 'numeric' }));
+  a.href = `../${data.previous}/briefing.html`; links.append(a);
+}
+{ const a = el('a', '', 'All briefings'); a.href = '../index.html'; links.append(a); }
+
+const sections = [
+  ['past', 'Past', 'the last thing finished in each project'],
+  ['now', 'Now', 'in the order to pick things up'],
+  ['future', 'Future', 'what comes after'],
+];
+const main = document.getElementById('main');
+for (const [key, title, sub] of sections) {
+  const sec = el('section'); sec.id = key;
+  const inner = el('div', 'inner'); sec.append(inner);
+  const label = el('div', 'label'); label.append(el('h2', '', title), el('span', '', sub)); inner.append(label);
+  const items = b[key] || [];
+  const list = el('div', key === 'now' ? 'list' : 'list noRank');
+  if (!items.length) list.append(el('p', 'empty', 'Nothing here today.'));
+  items.forEach((it, i) => {
+    const has = it.details && it.details.length;
+    const item = el('div', 'item' + (i === 0 ? ' lead' : '') + (has ? '' : ' plain'));
+    const btn = el('button'); btn.type = 'button';
+    if (has) btn.setAttribute('aria-expanded', 'false');
+    const text = el('span');
+    const proj = el('span', 'project'); const d = el('i'); d.style.setProperty('--dot', dot(it.project));
+    proj.append(d, it.project);
+    if (it.date) proj.append(el('span', 'why', '· ' + (key === 'now' ? 'last touched ' : '') + fmt(it.date, { month: 'short', day: 'numeric' })));
+    if (key === 'now' && why[it.project]) proj.append(el('span', 'why', '· ' + why[it.project]));
+    text.append(proj, rich(el('span', 'headline'), it.headline));
+    btn.append(key === 'now' ? el('span', 'rank', String(i + 1)) : el('span'), text, el('span', 'plus', has ? '+' : ''));
+    item.append(btn);
+    if (has) {
+      const det = el('div', 'details'), inner = el('div'), ul = el('ul');
+      it.details.forEach(t => ul.append(rich(el('li'), t)));
+      inner.append(ul); det.append(inner); item.append(det);
+      btn.addEventListener('click', () => btn.setAttribute('aria-expanded', String(item.classList.toggle('open'))));
+    }
+    list.append(item);
+  });
+  inner.append(list); main.append(sec);
+}
+
+const navLinks = [...document.querySelectorAll('#nav a')];
+const io = new IntersectionObserver(entries => entries.forEach(e => {
+  if (e.isIntersecting) navLinks.forEach(a => a.classList.toggle('on', a.hash === '#' + e.target.id));
+}), { rootMargin: '-45% 0px -45% 0px' });
+document.querySelectorAll('section').forEach(s => io.observe(s));
+
+// Scrolling is handled here rather than by the browser. The browser keeps sending a scroll
+// gesture to whichever element it started on, so after a section change it was scrolling the
+// section that had just left the screen, and nothing moved until a click reset it.
+// One gesture moves one section; a section taller than the window scrolls its own content first.
+const secs = [...document.querySelectorAll('section')];
+let held = false, release, lastSize = 0, movedAt = 0;
+window.addEventListener('wheel', e => {
+  if (getComputedStyle(main).overflowY !== 'auto' || e.ctrlKey || Math.abs(e.deltaY) <= Math.abs(e.deltaX)) return;
+  e.preventDefault();
+  const dy = e.deltaMode === 1 ? e.deltaY * 32 : e.deltaY, size = Math.abs(dy), now = performance.now();
+  // Trackpad momentum keeps firing after the fingers lift, always shrinking. A jump in size is a new gesture.
+  if (held && now - movedAt > 350 && size > lastSize + 12) held = false;
+  lastSize = size;
+  clearTimeout(release); release = setTimeout(() => { held = false; lastSize = 0; }, 180);
+  if (held) return;
+  const i = Math.max(0, Math.min(secs.length - 1, Math.round(main.scrollTop / main.clientHeight))), sec = secs[i];
+  const room = dy > 0 ? sec.scrollHeight - sec.clientHeight - sec.scrollTop : sec.scrollTop;
+  if (room > 2) { sec.scrollTop += dy; return; }
+  if (size < 4) return;
+  const next = secs[i + (dy > 0 ? 1 : -1)];
+  if (next) { held = true; movedAt = now; next.scrollIntoView(); }
+}, { passive: false });
+
+document.addEventListener('keydown', e => {
+  if (e.metaKey || e.ctrlKey || e.altKey) return;
+  const target = { '1': 'past', '2': 'now', '3': 'future' }[e.key];
+  if (target) document.getElementById(target).scrollIntoView();
+  if (e.key.toLowerCase() === 'e') {
+    const items = [...document.querySelectorAll('.item:not(.plain)')];
+    const open = !items.every(i => i.classList.contains('open'));
+    items.forEach(i => { i.classList.toggle('open', open); i.querySelector('button').setAttribute('aria-expanded', String(open)); });
+  }
+});
+</script>
+</body>
+</html>

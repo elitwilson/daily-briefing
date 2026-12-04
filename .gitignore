@@ -1,0 +1,7 @@
+.DS_Store
+__pycache__/
+
+# Personal: the repo list and notes, and every generated briefing, describe private projects.
+config.toml
+briefings/
+*.local.md
